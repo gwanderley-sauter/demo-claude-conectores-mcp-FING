@@ -1,0 +1,108 @@
+# Infra — Mosaico ao Vivo
+
+Este Terraform cria o ambiente da demo em um projeto GCP:
+
+| Recurso                      | Nome                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Bucket privado dos desenhos  | `<project_id>-mosaico-fing`, com prefixos `desenhos/` e `mosaicos/` e ciclo de vida de `retention_days` |
+| Artifact Registry (Docker)   | `mosaico`                                                                                               |
+| Cloud Run                    | `mosaico-draw` (app + API) e `mosaico-mcp` (servidor MCP)                                               |
+| Contas de serviço            | `mosaico-draw`, `mosaico-mcp` e `mosaico-deployer`                                                      |
+| Secret Manager               | `mosaico-mcp-path-secret`, o segredo do path do conector                                                |
+| Workload Identity Federation | pool `github`, provider `github-oidc`                                                                   |
+
+Os serviços Cloud Run nascem com uma imagem placeholder. A imagem real é publicada pelo workflow `deploy.yml`, e o Terraform ignora mudanças nela.
+
+## Pré-requisitos
+
+- Terraform 1.6 ou mais recente.
+- `gcloud` autenticado com uma conta que tenha Owner (ou permissões equivalentes) no projeto.
+- Application Default Credentials: `gcloud auth application-default login`.
+
+## 1. Bucket do state (uma vez por projeto)
+
+```bash
+PROJECT_ID=meu-projeto-gcp
+gcloud storage buckets create "gs://${PROJECT_ID}-tfstate" \
+  --project "$PROJECT_ID" \
+  --location southamerica-east1 \
+  --uniform-bucket-level-access \
+  --public-access-prevention
+gcloud storage buckets update "gs://${PROJECT_ID}-tfstate" --versioning
+```
+
+## 2. Init e apply
+
+```bash
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars   # ajuste o project_id
+terraform init -backend-config="bucket=${PROJECT_ID}-tfstate"
+terraform plan
+terraform apply
+```
+
+A API do Cloud Resource Manager precisa estar ativa antes do primeiro `apply`. Se ele falhar por isso, rode `gcloud services enable cloudresourcemanager.googleapis.com --project "$PROJECT_ID"` e repita.
+
+## 3. Variáveis do GitHub
+
+O `deploy.yml` lê quatro variáveis do repositório. Ele não usa secrets, porque a autenticação vem do OIDC do próprio GitHub.
+
+| Variável           | Valor                                        |
+| ------------------ | -------------------------------------------- |
+| `GCP_PROJECT_ID`   | o `project_id`                               |
+| `GCP_REGION`       | a `region`, por exemplo `southamerica-east1` |
+| `GCP_WIF_PROVIDER` | `terraform output -raw wif_provider`         |
+| `GCP_DEPLOY_SA`    | `terraform output -raw deployer_sa_email`    |
+
+Com a CLI do GitHub:
+
+```bash
+gh variable set GCP_PROJECT_ID --body "$PROJECT_ID"
+gh variable set GCP_REGION --body "southamerica-east1"
+gh variable set GCP_WIF_PROVIDER --body "$(terraform output -raw wif_provider)"
+gh variable set GCP_DEPLOY_SA --body "$(terraform output -raw deployer_sa_email)"
+```
+
+Depois disso, um push na `main` (ou um disparo manual do workflow **Deploy**) publica as imagens e atualiza os serviços.
+
+## 4. URL do conector MCP
+
+```bash
+terraform output -raw mcp_connector_url
+```
+
+Essa URL (`https://mosaico-mcp-...run.app/mcp/<segredo>`) é cadastrada no claude.ai como conector customizado, sem autenticação. Em planos Team ou Enterprise, quem cadastra é o Owner da organização. Trate a URL como uma credencial: quem a tiver consegue listar os desenhos e marcar exclusões.
+
+O app de desenho, destino do QR Code, fica em:
+
+```bash
+terraform output -raw draw_url
+```
+
+## Dia do evento
+
+Deixe uma instância sempre quente nos dois serviços para evitar cold start:
+
+```bash
+terraform apply -var min_instances=1
+```
+
+## Pós-evento
+
+1. Volte para zero instâncias:
+   ```bash
+   terraform apply -var min_instances=0
+   ```
+2. Troque o segredo do conector. O serviço referencia uma versão fixa do secret, então o próprio apply sobe uma revisão nova, e a URL antiga deixa de funcionar:
+   ```bash
+   terraform apply -replace=random_password.mcp_path_secret
+   ```
+3. Os desenhos somem sozinhos após `retention_days` pela regra de ciclo de vida. Para apagar tudo na hora:
+   ```bash
+   gcloud storage rm "gs://$(terraform output -raw bucket_name)/**"
+   ```
+4. Para desmontar o ambiente inteiro:
+   ```bash
+   terraform destroy
+   ```
+   O bucket tem `force_destroy = true`, então é apagado mesmo com objetos dentro. O bucket do state não é gerenciado aqui e continua existindo.

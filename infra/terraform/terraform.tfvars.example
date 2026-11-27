@@ -1,0 +1,11 @@
+project_id = "meu-projeto-gcp"
+region     = "southamerica-east1"
+
+# Vazio usa "<project_id>-mosaico-fing".
+# bucket_name = ""
+
+retention_days = 7
+min_instances  = 0
+timer_seconds  = 150
+
+github_repository = "gwanderley-sauter/demo-claude-conectores-mcp-FING"
