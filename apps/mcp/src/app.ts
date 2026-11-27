@@ -1,0 +1,81 @@
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import express, { type RequestHandler } from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { log } from '@mosaico/shared';
+import { buildMcpServer, type McpDeps } from './tools.js';
+
+export interface McpAppOptions extends McpDeps {
+  /** Segredo no path: o conector do claude.ai aponta para /mcp/<secret>. */
+  secret: string;
+  /** No dev com store em disco, serve os arquivos que as "signed URLs" locais apontam. */
+  devFilesDir?: string;
+}
+
+const digest = (value: string) => createHash('sha256').update(value).digest();
+
+export function createMcpApp(options: McpAppOptions) {
+  const { secret, devFilesDir, ...deps } = options;
+  const expected = digest(secret);
+
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.get('/healthz', (_req, res) => {
+    res.send('ok');
+  });
+
+  if (devFilesDir) app.use('/_dev/files', express.static(devFilesDir));
+
+  // Segredo errado responde 404, como se a rota não existisse.
+  const checkSecret: RequestHandler = (req, res, next) => {
+    const given = digest(String(req.params.secret ?? ''));
+    if (!timingSafeEqual(given, expected)) {
+      res.status(404).send('Not found');
+      return;
+    }
+    next();
+  };
+
+  // Stateless: um servidor + transporte por requisição, nada guardado entre chamadas.
+  app.post('/mcp/:secret', checkSecret, express.json({ limit: '1mb' }), async (req, res) => {
+    const server = buildMcpServer(deps);
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    res.on('close', () => {
+      void transport.close();
+      void server.close();
+    });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (err) {
+      log('ERROR', 'falha no request MCP', { error: String(err) });
+      if (!res.headersSent) {
+        res.status(500).json({
+          jsonrpc: '2.0',
+          error: { code: -32603, message: 'Internal server error' },
+          id: null,
+        });
+      }
+    }
+  });
+
+  app.all('/mcp/:secret', checkSecret, (_req, res) => {
+    res
+      .status(405)
+      .set('Allow', 'POST')
+      .json({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Method not allowed.' },
+        id: null,
+      });
+  });
+
+  app.use((_req, res) => {
+    res.status(404).send('Not found');
+  });
+
+  return app;
+}
