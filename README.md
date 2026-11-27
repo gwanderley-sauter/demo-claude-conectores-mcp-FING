@@ -201,7 +201,7 @@ Passo a passo completo em [infra/README.md](infra/README.md). Resumo:
   - `draw`: só cria e lê objetos.
   - `mcp`: lê, lista e atualiza metadata via role customizada; cria objetos **só em `mosaicos/`** (IAM condition); tem `serviceAccountTokenCreator` em si mesma, necessário para assinar as signed URLs v4 via `signBlob` sem chave JSON.
 - **CI (`ci.yml`):** lint, format, typecheck, testes, build, `terraform fmt -check` e `validate`.
-- **Deploy (`deploy.yml`):** push na `main` ou disparo manual. O `paths-filter` decide quais apps mudaram; autentica via WIF, faz `docker build -f apps/<app>/Dockerfile .` (contexto = raiz), push e `deploy-cloudrun`. Lê as variáveis do repositório `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER` e `GCP_DEPLOY_SA`.
+- **Deploy (`deploy.yml`):** push na `main` ou disparo manual. O `paths-filter` decide quais apps mudaram; autentica via WIF, faz `docker build -f apps/<app>/Dockerfile .` (contexto = raiz), push e `deploy-cloudrun`. Lê as variáveis do repositório `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER` e `GCP_DEPLOY_SA`. Enquanto `GCP_WIF_PROVIDER` não existir (antes do `terraform apply`), o deploy é pulado, sem falhar.
 - **Dockerfiles:** multi-stage com `node:24-slim`. O build compila tudo e o runtime instala só `--omit=dev` do workspace e copia `dist/` + as fontes. Roda como usuário `node`.
 
 | Serviço | Variável                 | Padrão / observação                                          |
