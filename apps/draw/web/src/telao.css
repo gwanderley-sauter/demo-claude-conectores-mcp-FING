@@ -1,0 +1,137 @@
+:root {
+  --ink: #ffffff;
+  --muted: #c9bff0;
+  --bg: #1e1440;
+  --accent: #a77bff;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 15% 20%, rgb(105 17 223 / 0.55), transparent 55%),
+    radial-gradient(circle at 85% 80%, rgb(55 37 96 / 0.9), transparent 60%), var(--bg);
+}
+
+.stage {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6vw;
+  padding: 6vh 8vw;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: clamp(14px, 1.6vw, 28px);
+}
+
+h1 {
+  margin: 0.2em 0;
+  font-size: clamp(36px, 5vw, 96px);
+  line-height: 1;
+}
+
+.lead {
+  margin: 0 0 4vh;
+  color: var(--muted);
+  font-size: clamp(16px, 2vw, 36px);
+}
+
+.qr {
+  width: min(26vw, 42vh);
+  aspect-ratio: 1;
+  padding: 1.2vw;
+  background: #fff;
+  border-radius: 24px;
+}
+
+.qr svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.url {
+  margin: 2vh 0 0;
+  color: var(--muted);
+  font-size: clamp(14px, 1.6vw, 28px);
+  font-weight: 600;
+}
+
+.counter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.number {
+  font-size: clamp(96px, 18vw, 340px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.number.bump {
+  animation: bump 450ms ease-out;
+}
+
+.label {
+  font-size: clamp(20px, 3vw, 56px);
+  font-weight: 700;
+}
+
+.sub {
+  margin-top: 1.5vh;
+  color: var(--muted);
+  font-size: clamp(14px, 1.8vw, 32px);
+}
+
+@keyframes bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.12);
+    color: var(--accent);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 720px) {
+  .stage {
+    grid-template-columns: 1fr;
+    padding: 24px 16px;
+  }
+
+  .qr {
+    width: min(70vw, 320px);
+  }
+}
+
+/* No telão (tela larga) nada de barra de rolagem. */
+@media (min-width: 721px) {
+  body {
+    overflow: hidden;
+  }
+}

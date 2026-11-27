@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#372560" />
+    <title>Mosaico ao Vivo · FING</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <!-- 1. Aviso + @ -->
+      <section class="screen" data-screen="welcome">
+        <div class="welcome">
+          <p class="eyebrow">FING · Garanhuns</p>
+          <h1>Mosaico ao Vivo</h1>
+          <p class="lead">
+            Desenhe o que quiser em até <strong data-timer-label>2:30</strong>. O Claude junta os
+            desenhos da plateia em um mosaico no telão.
+          </p>
+          <div class="notice" role="note">
+            <strong>Seu desenho e seu @ vão aparecer no telão.</strong>
+            O @ é opcional. Os desenhos são apagados poucos dias após o evento.
+          </div>
+          <label class="field">
+            <span>Seu @ (opcional)</span>
+            <input
+              id="handle"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              maxlength="40"
+              placeholder="@seu.usuario"
+            />
+          </label>
+          <button class="primary" id="start" type="button">Começar a desenhar</button>
+        </div>
+      </section>
+
+      <!-- 2. Desenho -->
+      <section class="screen" data-screen="draw" hidden>
+        <header class="draw-header">
+          <span class="timer" id="timer" aria-live="polite">2:30</span>
+          <span class="who" id="who"></span>
+          <button class="ghost" id="undo" type="button" disabled>↶ Desfazer</button>
+        </header>
+        <div class="board" id="board">
+          <canvas id="canvas"></canvas>
+        </div>
+        <div class="tools" role="toolbar" aria-label="Ferramentas">
+          <div class="row" id="brushes">
+            <button type="button" data-brush="pencil" class="active">Lápis</button>
+            <button type="button" data-brush="spray">Spray</button>
+            <button type="button" data-brush="pattern">Padrão</button>
+            <button type="button" data-brush="eraser">Borracha</button>
+          </div>
+          <div class="row colors" id="colors"></div>
+          <div class="row" id="sizes">
+            <button type="button" data-size="s" aria-label="Fino"><i class="dot s"></i></button>
+            <button type="button" data-size="m" class="active" aria-label="Médio">
+              <i class="dot m"></i>
+            </button>
+            <button type="button" data-size="l" aria-label="Grosso"><i class="dot l"></i></button>
+          </div>
+        </div>
+        <p class="error" id="error" role="alert" hidden></p>
+        <button class="primary" id="submit" type="button">Enviar desenho</button>
+      </section>
+
+      <!-- 3. Fim -->
+      <section class="screen" data-screen="done" hidden>
+        <div class="done">
+          <div class="big-emoji" aria-hidden="true">🎉</div>
+          <h2 id="done-title">Desenho enviado!</h2>
+          <p id="done-text">Agora é com o Claude. Olhe para o telão.</p>
+          <button class="ghost" id="again" type="button">Fazer outro desenho</button>
+          <p class="hint">Se você enviar de novo, só o último desenho entra no mosaico.</p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

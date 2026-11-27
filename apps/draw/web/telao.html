@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Telão · Mosaico ao Vivo</title>
+    <link rel="stylesheet" href="./src/telao.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <section class="intro">
+        <p class="eyebrow">FING · Garanhuns</p>
+        <h1>Mosaico ao Vivo</h1>
+        <p class="lead">Aponte a câmera, desenhe e envie.</p>
+        <div class="qr" id="qr" aria-label="QR Code do app de desenho"></div>
+        <p class="url" id="url"></p>
+      </section>
+      <section class="counter" aria-live="polite">
+        <span class="number" id="count">0</span>
+        <span class="label" id="count-label">desenhos recebidos</span>
+        <span class="sub" id="participants"></span>
+      </section>
+    </main>
+    <script type="module" src="./src/telao.ts"></script>
+  </body>
+</html>
