@@ -1,0 +1,18 @@
+{
+  "name": "@mosaico/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "node --watch --import tsx src/server.ts",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@mosaico/shared": "^0.1.0",
+    "express": "^5.3.0",
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
+  }
+}

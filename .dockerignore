@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.data
+.git
+.github
+infra
+docs
+coverage
+test-results
+playwright-report
+**/test

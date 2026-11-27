@@ -1,0 +1,5 @@
+dist
+.data
+package-lock.json
+infra/terraform/.terraform
+docs/rfc-mosaico-ao-vivo.md

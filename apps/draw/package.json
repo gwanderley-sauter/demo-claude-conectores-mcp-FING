@@ -1,0 +1,23 @@
+{
+  "name": "@mosaico/draw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "dev:api": "node --watch --import tsx src/server.ts",
+    "dev:web": "vite",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p web/tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@mosaico/shared": "^0.1.0",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "fabric": "^7.4.0",
+    "qrcode": "^1.5.4"
+  }
+}
