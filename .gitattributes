@@ -1,0 +1,5 @@
+# LF em todo checkout (inclusive Windows com autocrlf): o Prettier e a CI esperam LF.
+* text=auto eol=lf
+
+*.ttf binary
+*.png binary

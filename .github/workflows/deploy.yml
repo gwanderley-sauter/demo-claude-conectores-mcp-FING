@@ -20,6 +20,8 @@ env:
 jobs:
   changes:
     name: Detectar apps alterados
+    # Sem as variáveis do GCP (antes do terraform apply), o deploy é pulado em vez de falhar.
+    if: vars.GCP_WIF_PROVIDER != ''
     runs-on: ubuntu-latest
     outputs:
       apps: ${{ steps.apps.outputs.apps }}
