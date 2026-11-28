@@ -70,6 +70,20 @@ resource "google_secret_manager_secret_iam_member" "mcp_secret_accessor" {
   member    = google_service_account.mcp.member
 }
 
+# draw: lê a chave da API do Claude (redesenho dos desenhos).
+resource "google_secret_manager_secret_iam_member" "draw_anthropic_key_accessor" {
+  secret_id = google_secret_manager_secret.anthropic_api_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.draw.member
+}
+
+# mcp: lê a chave da API do Claude (create_scene).
+resource "google_secret_manager_secret_iam_member" "mcp_anthropic_key_accessor" {
+  secret_id = google_secret_manager_secret.anthropic_api_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.mcp.member
+}
+
 # --- Conta de serviço de deploy (GitHub Actions via WIF) ---
 
 resource "google_service_account" "deployer" {

@@ -43,6 +43,17 @@ terraform apply
 
 A API do Cloud Resource Manager precisa estar ativa antes do primeiro `apply`. Se ele falhar por isso, rode `gcloud services enable cloudresourcemanager.googleapis.com --project "$PROJECT_ID"` e repita.
 
+### Ilustração pelo Claude (opcional, recomendado)
+
+O `apply` cria o secret `anthropic-api-key` vazio. Grave a chave fora do state e ligue a ilustração:
+
+```bash
+printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets versions add anthropic-api-key --data-file=- --project "$PROJECT_ID"
+terraform apply -var illustration_enabled=true
+```
+
+Com `illustration_enabled=true`, o `mosaico-draw` recebe a chave e passa a ter CPU sempre alocada (`cpu_idle = false`), porque as ilustrações rodam depois da resposta do upload. Isso cobra a instância enquanto ela está de pé: use junto com `min_instances` só perto do evento.
+
 ## 3. Variáveis do GitHub
 
 O `deploy.yml` lê quatro variáveis do repositório. Ele não usa secrets, porque a autenticação vem do OIDC do próprio GitHub.

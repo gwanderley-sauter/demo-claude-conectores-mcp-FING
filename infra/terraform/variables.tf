@@ -38,3 +38,21 @@ variable "github_repository" {
   type        = string
   default     = "gwanderley-sauter/demo-claude-conectores-mcp-FING"
 }
+
+variable "illustration_enabled" {
+  description = "Liga o Claude nos dois serviços: redesenho de cada desenho (mosaico-draw) e cena única (mosaico-mcp, create_scene). Antes, grave a chave da API no secret anthropic-api-key (ver infra/README.md)."
+  type        = bool
+  default     = false
+}
+
+variable "illustration_model" {
+  description = "Modelo do Claude que redesenha cada desenho."
+  type        = string
+  default     = "claude-opus-5-5"
+}
+
+variable "illustration_concurrency" {
+  description = "Ilustrações em paralelo por instância do mosaico-draw (respeite o rate limit da conta da API)."
+  type        = number
+  default     = 8
+}

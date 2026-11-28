@@ -32,6 +32,9 @@ resource "google_cloud_run_v2_service" "draw" {
           cpu    = "1"
           memory = "1Gi"
         }
+        # As ilustrações rodam em segundo plano, depois da resposta do upload: sem CPU
+        # sempre alocada, o Cloud Run estrangula a instância e a fila para.
+        cpu_idle = !var.illustration_enabled
       }
 
       env {
@@ -45,6 +48,26 @@ resource "google_cloud_run_v2_service" "draw" {
       env {
         name  = "TIMER_SECONDS"
         value = tostring(var.timer_seconds)
+      }
+      env {
+        name  = "ILLUSTRATION_MODEL"
+        value = var.illustration_model
+      }
+      env {
+        name  = "ILLUSTRATION_CONCURRENCY"
+        value = tostring(var.illustration_concurrency)
+      }
+      dynamic "env" {
+        for_each = var.illustration_enabled ? [1] : []
+        content {
+          name = "ANTHROPIC_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.anthropic_api_key.secret_id
+              version = "latest"
+            }
+          }
+        }
       }
 
       startup_probe {
@@ -93,6 +116,8 @@ resource "google_cloud_run_v2_service" "mcp" {
           cpu    = "1"
           memory = "1Gi"
         }
+        # A cena (create_scene) roda minutos em segundo plano, depois da resposta da ferramenta.
+        cpu_idle = !var.illustration_enabled
       }
 
       env {
@@ -118,6 +143,19 @@ resource "google_cloud_run_v2_service" "mcp" {
           }
         }
       }
+      dynamic "env" {
+        for_each = var.illustration_enabled ? [1] : []
+        content {
+          name = "ANTHROPIC_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.anthropic_api_key.secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
     }
   }
 

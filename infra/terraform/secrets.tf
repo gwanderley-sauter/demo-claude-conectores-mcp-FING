@@ -20,3 +20,16 @@ resource "google_secret_manager_secret_version" "mcp_path_secret" {
   secret      = google_secret_manager_secret.mcp_path_secret.id
   secret_data = random_password.mcp_path_secret.result
 }
+
+# Chave da API do Claude usada pelo mosaico-draw para redesenhar os desenhos.
+# O Terraform cria só o secret; o valor entra à mão, fora do state:
+#   printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets versions add anthropic-api-key --data-file=-
+resource "google_secret_manager_secret" "anthropic_api_key" {
+  secret_id = "anthropic-api-key"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis]
+}
