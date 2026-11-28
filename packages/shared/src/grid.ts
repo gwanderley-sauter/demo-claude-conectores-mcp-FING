@@ -7,6 +7,8 @@ export interface GridItem {
   label?: string;
   /** Selo no canto superior esquerdo (ex.: "12"), usado no contact sheet. */
   badge?: string;
+  /** Miniatura no canto inferior direito (ex.: o rabisco original sob a ilustração). */
+  inset?: Uint8Array;
 }
 
 export interface GridOptions {
@@ -86,6 +88,16 @@ export function composeGrid(items: GridItem[], options: GridOptions = {}): GridL
       `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="${Math.round(cell * 0.04)}" fill="${cellBackground}" stroke="#e4e0ee" stroke-width="2"/>`,
       `<image x="${x}" y="${y}" width="${cell}" height="${cell}" href="${href}" preserveAspectRatio="xMidYMid meet"/>`,
     );
+
+    if (item.inset) {
+      const side = Math.round(cell * 0.34);
+      const ix = x + cell - side - 4;
+      const iy = y + cell - side - 4;
+      parts.push(
+        `<rect x="${ix - 2}" y="${iy - 2}" width="${side + 4}" height="${side + 4}" rx="4" fill="#ffffff" stroke="${accent}" stroke-width="2"/>`,
+        `<image x="${ix}" y="${iy}" width="${side}" height="${side}" href="data:image/png;base64,${Buffer.from(item.inset).toString('base64')}" preserveAspectRatio="xMidYMid meet"/>`,
+      );
+    }
 
     if (item.badge) {
       const r = Math.round(cell * 0.11);

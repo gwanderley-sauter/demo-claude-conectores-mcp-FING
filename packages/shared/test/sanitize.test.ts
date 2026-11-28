@@ -1,3 +1,4 @@
+import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import { InvalidSvgError, renderPng, sanitizeSvg } from '@mosaico/shared';
 
@@ -8,6 +9,27 @@ const PNG_1PX =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 describe('sanitizeSvg', () => {
+  it('com filters, preserva a caixa de <feDropShadow> e o elemento continua visível', () => {
+    const clean = sanitizeSvg(
+      wrap(
+        '<defs><filter id="sh"><feDropShadow dx="0" dy="4" stdDeviation="4"/></filter></defs>' +
+          '<rect x="0" y="0" width="1000" height="1000" fill="#000" filter="url(#sh)"/>',
+      ),
+      { filters: true },
+    );
+    expect(clean).toContain('<feDropShadow');
+    // Centro preto = o retângulo com filtro foi desenhado.
+    const { pixels, width } = new Resvg(clean, { fitTo: { mode: 'width', value: 64 } }).render();
+    const center = (32 * width + 32) * 4;
+    expect(pixels[center + 3]).toBe(255);
+    expect(pixels[center]).toBeLessThan(10);
+  });
+
+  it('sem filters, remove os primitivos de filtro', () => {
+    const clean = sanitizeSvg(wrap('<filter id="f"><feGaussianBlur stdDeviation="3"/></filter>'));
+    expect(clean.toLowerCase()).not.toContain('fegaussianblur');
+  });
+
   it('mantém um desenho do Fabric intacto o bastante para renderizar', () => {
     const svg = wrap(
       '<desc>Created with Fabric.js</desc><rect x="0" y="0" width="100%" height="100%" fill="#ffffff"></rect>' +

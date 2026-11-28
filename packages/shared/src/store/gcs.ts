@@ -108,6 +108,21 @@ export class GcsDrawingStore implements DrawingStore {
     return key;
   }
 
+  async readFile(key: string) {
+    try {
+      const [data] = await this.bucket.file(key).download();
+      return data;
+    } catch (err) {
+      if ((err as { code?: number }).code === 404) return null;
+      throw err;
+    }
+  }
+
+  async listKeys(prefix: string) {
+    const [files] = await this.bucket.getFiles({ prefix });
+    return files.map((f) => f.name);
+  }
+
   async signedUrl(key: string, ttlSeconds: number) {
     const [url] = await this.bucket.file(key).getSignedUrl({
       version: 'v4',

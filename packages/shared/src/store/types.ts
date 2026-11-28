@@ -29,6 +29,10 @@ export interface DrawingStore {
   updateExclusion(id: string, patch: ExclusionPatch): Promise<DrawingRecord | null>;
   /** Grava um arquivo gerado pelo servidor (ex.: mosaico) e devolve a chave do objeto. */
   saveFile(key: string, data: Uint8Array, contentType: string): Promise<string>;
+  /** Lê um objeto gravado por chave; null se não existir. */
+  readFile(key: string): Promise<Buffer | null>;
+  /** Chaves de todos os objetos sob um prefixo (ex.: "ilustracoes/"). */
+  listKeys(prefix: string): Promise<string[]>;
   /** URL temporária de leitura para um objeto (signed URL no GCS). */
   signedUrl(key: string, ttlSeconds: number): Promise<string>;
 }

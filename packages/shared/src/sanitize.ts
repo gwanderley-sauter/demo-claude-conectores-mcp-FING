@@ -32,11 +32,57 @@ purify.addHook('uponSanitizeAttribute', (_node, data) => {
  * estilos, animações, links e qualquer referência externa. Devolve XML serializado
  * com a raiz <svg> e o namespace correto, pronto para o render.
  */
-export function sanitizeSvg(input: string): string {
+// O DOMPurify parseia como HTML, e o parser só corrige a caixa de parte dos nomes SVG:
+// <feDropShadow> sai como <fedropshadow>, que o resvg ignora, e o filtro inválido some
+// com o elemento inteiro (ex.: um título com sombra desaparece).
+const SVG_CAMEL_TAGS = [
+  'feBlend',
+  'feColorMatrix',
+  'feComponentTransfer',
+  'feComposite',
+  'feConvolveMatrix',
+  'feDiffuseLighting',
+  'feDisplacementMap',
+  'feDistantLight',
+  'feDropShadow',
+  'feFlood',
+  'feFuncA',
+  'feFuncB',
+  'feFuncG',
+  'feFuncR',
+  'feGaussianBlur',
+  'feImage',
+  'feMerge',
+  'feMergeNode',
+  'feMorphology',
+  'feOffset',
+  'fePointLight',
+  'feSpecularLighting',
+  'feSpotLight',
+  'feTile',
+  'feTurbulence',
+  'clipPath',
+  'linearGradient',
+  'radialGradient',
+  'textPath',
+];
+const CAMEL_BY_LOWER = new Map(SVG_CAMEL_TAGS.map((t) => [t.toLowerCase(), t]));
+const LOWER_TAG = new RegExp(`(</?)(${[...CAMEL_BY_LOWER.keys()].join('|')})(?=[\\s/>])`, 'g');
+
+function restoreSvgTagCase(svg: string): string {
+  return svg.replace(LOWER_TAG, (_m, open: string, tag: string) => open + CAMEL_BY_LOWER.get(tag)!);
+}
+
+export interface SanitizeOptions {
+  /** Permite filtros SVG (sombra, desfoque). Usado na arte que o Claude escreve no compose_mosaic. */
+  filters?: boolean;
+}
+
+export function sanitizeSvg(input: string, options: SanitizeOptions = {}): string {
   if (!/<svg[\s>]/i.test(input)) throw new InvalidSvgError('O conteúdo não é um SVG.');
 
   const fragment = purify.sanitize(input, {
-    USE_PROFILES: { svg: true },
+    USE_PROFILES: { svg: true, svgFilters: options.filters ?? false },
     FORBID_TAGS: [
       'a',
       'foreignObject',
@@ -58,5 +104,5 @@ export function sanitizeSvg(input: string): string {
   if (!root || root.namespaceURI !== SVG_NS) {
     throw new InvalidSvgError('Nenhum elemento <svg> válido após a sanitização.');
   }
-  return new window.XMLSerializer().serializeToString(root);
+  return restoreSvgTagCase(new window.XMLSerializer().serializeToString(root));
 }

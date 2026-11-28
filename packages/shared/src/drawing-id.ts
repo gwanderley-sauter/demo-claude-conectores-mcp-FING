@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 export const DRAWINGS_PREFIX = 'desenhos/';
 export const MOSAICS_PREFIX = 'mosaicos/';
+export const ILLUSTRATIONS_PREFIX = 'ilustracoes/';
 
 const DRAWING_ID_RE = /^([a-z0-9._]{1,30})_(\d{8}T\d{9}Z)-([0-9a-f]{4})$/;
 
@@ -36,4 +37,25 @@ export function drawingKey(id: string, ext: 'svg' | 'png'): string {
 
 export function mosaicKey(now = new Date()): string {
   return `${MOSAICS_PREFIX}mosaico_${compactTimestamp(now)}.png`;
+}
+
+/** Ilustração feita pelo Claude a partir do desenho: .svg, .png (fundo transparente) e .json (status). */
+export function illustrationKey(id: string, ext: 'svg' | 'png' | 'json'): string {
+  return `${ILLUSTRATIONS_PREFIX}${id}.${ext}`;
+}
+
+/** Cena única desenhada pelo Claude (create_scene): .svg, .png e .json (status do job). */
+export function sceneKey(sceneId: string, ext: 'svg' | 'png' | 'json'): string {
+  return `${MOSAICS_PREFIX}cenas/${sceneId}.${ext}`;
+}
+
+export const SCENE_ID_RE = /^cena_\d{8}T\d{9}Z-[0-9a-f]{4}$/;
+
+export function createSceneId(now = new Date()): string {
+  return `cena_${compactTimestamp(now)}-${randomBytes(2).toString('hex')}`;
+}
+
+/** Composição do compose_mosaic: o PNG final e o SVG-fonte escrito pelo Claude. */
+export function compositionKey(now: Date, ext: 'svg' | 'png'): string {
+  return `${MOSAICS_PREFIX}composicao_${compactTimestamp(now)}.${ext}`;
 }

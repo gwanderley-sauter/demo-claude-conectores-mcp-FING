@@ -72,10 +72,29 @@ export class FsDrawingStore implements DrawingStore {
   }
 
   async saveFile(key: string, data: Uint8Array) {
-    const path = this.path(key);
+    const path = this.path(safeKey(key));
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, data);
     return key;
+  }
+
+  async readFile(key: string) {
+    try {
+      return await readFile(this.path(safeKey(key)));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  async listKeys(prefix: string) {
+    try {
+      const names = await readdir(join(this.rootDir, safeKey(prefix)));
+      return names.map((n) => `${prefix}${n}`);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw err;
+    }
   }
 
   async signedUrl(key: string) {
@@ -89,6 +108,14 @@ export class FsDrawingStore implements DrawingStore {
   private metaPath(id: string) {
     return join(this.rootDir, DRAWINGS_PREFIX, `${id}.json`);
   }
+}
+
+/** Chaves de arquivo vêm do próprio servidor, mas nunca saem da raiz do store. */
+function safeKey(key: string): string {
+  if (key.split(/[\\/]/).some((part) => part === '..') || key.startsWith('/')) {
+    throw new Error(`Chave inválida: ${key}`);
+  }
+  return key;
 }
 
 function assertId(id: string) {
