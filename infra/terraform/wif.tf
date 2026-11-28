@@ -2,7 +2,7 @@
 # workflow por credenciais da SA de deploy, sem chave JSON.
 
 resource "google_iam_workload_identity_pool" "github" {
-  workload_identity_pool_id = "github"
+  workload_identity_pool_id = "mosaico-github"
   display_name              = "GitHub Actions"
 
   depends_on = [google_project_service.apis]

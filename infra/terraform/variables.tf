@@ -40,7 +40,7 @@ variable "github_repository" {
 }
 
 variable "illustration_enabled" {
-  description = "Liga o Claude nos dois serviços: redesenho de cada desenho (mosaico-draw) e cena única (mosaico-mcp, create_scene). Antes, grave a chave da API no secret anthropic-api-key (ver infra/README.md)."
+  description = "Liga o Claude nos dois serviços: redesenho de cada desenho (mosaico-draw) e cena única (mosaico-mcp, create_scene). Antes, grave a chave da API no secret mosaico-anthropic-api-key (ver infra/README.md)."
   type        = bool
   default     = false
 }

@@ -9,7 +9,7 @@ Este Terraform cria o ambiente da demo em um projeto GCP:
 | Cloud Run                    | `mosaico-draw` (app + API) e `mosaico-mcp` (servidor MCP)                                               |
 | Contas de serviço            | `mosaico-draw`, `mosaico-mcp` e `mosaico-deployer`                                                      |
 | Secret Manager               | `mosaico-mcp-path-secret`, o segredo do path do conector                                                |
-| Workload Identity Federation | pool `github`, provider `github-oidc`                                                                   |
+| Workload Identity Federation | pool `mosaico-github`, provider `github-oidc`                                                           |
 
 Os serviços Cloud Run nascem com uma imagem placeholder. A imagem real é publicada pelo workflow `deploy.yml`, e o Terraform ignora mudanças nela.
 
@@ -45,10 +45,10 @@ A API do Cloud Resource Manager precisa estar ativa antes do primeiro `apply`. S
 
 ### Ilustração pelo Claude (opcional, recomendado)
 
-O `apply` cria o secret `anthropic-api-key` vazio. Grave a chave fora do state e ligue a ilustração:
+O `apply` cria o secret `mosaico-anthropic-api-key` vazio. Grave a chave fora do state e ligue a ilustração:
 
 ```bash
-printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets versions add anthropic-api-key --data-file=- --project "$PROJECT_ID"
+printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets versions add mosaico-anthropic-api-key --data-file=- --project "$PROJECT_ID"
 terraform apply -var illustration_enabled=true
 ```
 

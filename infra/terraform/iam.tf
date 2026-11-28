@@ -93,10 +93,17 @@ resource "google_service_account" "deployer" {
   depends_on = [google_project_service.apis]
 }
 
-resource "google_project_iam_member" "deployer_run_developer" {
-  project = var.project_id
-  role    = "roles/run.developer"
-  member  = google_service_account.deployer.member
+# Só nos dois serviços do mosaico: o projeto é compartilhado com outras demos.
+resource "google_cloud_run_v2_service_iam_member" "deployer_run_developer" {
+  for_each = {
+    draw = google_cloud_run_v2_service.draw.name
+    mcp  = google_cloud_run_v2_service.mcp.name
+  }
+
+  location = var.region
+  name     = each.value
+  role     = "roles/run.developer"
+  member   = google_service_account.deployer.member
 }
 
 resource "google_artifact_registry_repository_iam_member" "deployer_writer" {
