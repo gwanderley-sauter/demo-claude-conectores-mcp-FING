@@ -118,7 +118,7 @@ O maior risco é o conector do Canva não montar o mosaico como planejado; ele d
 
 As entregas seguem em ordem de dependência; a data do evento ainda define os prazos.
 
-- [ ] Spike do conector do Canva com 10 imagens de exemplo (decide entre plano A e B)
+- [x] Decisão entre plano A e B: **plano B** (27/11/2026). Falta validar o upload por signed URL no Canva
 - [ ] App de desenho com Fabric.js, testado em iOS e Android
 - [ ] API de upload com sanitização, normalização do @ e geração de PNG
 - [ ] Bucket GCS com ciclo de vida e Terraform do ambiente
@@ -131,7 +131,7 @@ As entregas seguem em ordem de dependência; a data do evento ainda define os pr
 
 - Qual a data e a duração do slot da palestra, e quanto tempo cabe à demo?
 - Qual o público esperado (número de participantes)?
-- O projeto GCP e o domínio da Sauter estão liberados para o deploy?
+- ~~O projeto GCP e o domínio da Sauter estão liberados para o deploy?~~ Projeto: `sauter-poc-genai` (27/11/2026). O domínio continua em aberto; o QR pode usar a URL `run.app`.
 - O “um desenho por pessoa” é regra, com reenvio sobrescrevendo o anterior?
-- O @ é de qual rede (Instagram, LinkedIn) ou livre?
+- ~~O @ é de qual rede (Instagram, LinkedIn) ou livre?~~ Livre: digitado na hora, sem conexão com nenhuma rede (27/11/2026).
 - Qual conta do Canva será usada, e o plano dela permite o volume de imagens?

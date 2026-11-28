@@ -13,7 +13,7 @@ Demo "Mosaico ao Vivo" (FING): a plateia desenha no celular, o Claude lê os des
 
 ## Regras
 
-- Não crie, altere nem destrua recursos no GCP (`terraform apply`, `gcloud … create`, deploy) sem confirmação explícita do dono do projeto. O projeto da demo ainda não foi confirmado.
+- Não crie, altere nem destrua recursos no GCP (`terraform apply`, `gcloud … create`, deploy) sem confirmação explícita do dono do projeto. O projeto da demo é `sauter-poc-genai`.
 - Código em inglês; comentários, UI, logs, docs e descrições das ferramentas MCP em pt-BR.
 - Commits em Conventional Commits.
 - Imagens devolvidas pelas ferramentas MCP precisam passar por `compactForClaude` (limite de ~150 mil caracteres por resultado no claude.ai).

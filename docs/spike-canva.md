@@ -1,7 +1,7 @@
 # Spike — conector do Canva
 
-**Status:** pendente (aguardando autenticação do Canva e um bucket de teste).
-**Objetivo:** decidir entre o plano A (grade montada dentro do Canva) e o plano B (mosaico renderizado pelo `render_mosaic` e o Canva só na arte final).
+**Status:** decisão tomada em 27/11/2026: **plano B** (mosaico renderizado pelo `render_mosaic` e o Canva só na arte final). O plano A (grade montada dentro do Canva) foi descartado.
+**Objetivo do teste que resta:** confirmar que o plano B funciona de ponta a ponta. Os passos 2 e 3 do roteiro (plano A) não precisam mais rodar.
 
 ## O que já se sabe pela documentação
 
@@ -28,4 +28,4 @@ Amostras: `scripts/samples/*.svg` (os PNGs saem de `node scripts/seed.mjs` + `.d
 | Inserir e posicionar em grade |           |       |             |
 | Plano B (1 PNG + arte final)  |           |       |             |
 
-**Decisão:** _a preencher_
+**Decisão:** plano B. Falta só validar os passos 1 e 4.

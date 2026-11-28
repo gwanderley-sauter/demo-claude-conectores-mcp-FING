@@ -1,4 +1,4 @@
-project_id = "meu-projeto-gcp"
+project_id = "sauter-poc-genai"
 region     = "southamerica-east1"
 
 # Vazio usa "<project_id>-mosaico-fing".
