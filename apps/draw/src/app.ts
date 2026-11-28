@@ -15,6 +15,8 @@ import {
 import { RateLimiter } from './rate-limit.js';
 
 export interface DrawAppOptions {
+  /** Redesenho pelo Claude em segundo plano; ausente quando não há chave da API. */
+  illustrator?: { enqueue(id: string): void };
   store: DrawingStore;
   /** Pasta com o build do Vite (index.html, telao.html, assets/). */
   webRoot?: string;
@@ -43,6 +45,7 @@ const CLIENT_ID_RE = /^[a-zA-Z0-9-]{8,64}$/;
 export function createDrawApp(options: DrawAppOptions) {
   const {
     store,
+    illustrator,
     webRoot,
     timerSeconds,
     maxSvgBytes = 2 * 1024 * 1024,
@@ -123,6 +126,7 @@ export function createDrawApp(options: DrawAppOptions) {
         },
       );
       statsCache = undefined;
+      illustrator?.enqueue(id);
       log('INFO', 'desenho recebido', { id, handle: normalized, bytes: cleanSvg.length });
       return c.json({ id, handle: normalized }, 201);
     },
