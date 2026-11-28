@@ -54,6 +54,23 @@ terraform apply -var illustration_enabled=true
 
 Com `illustration_enabled=true`, o `mosaico-draw` recebe a chave e passa a ter CPU sempre alocada (`cpu_idle = false`), porque as ilustrações rodam depois da resposta do upload. Isso cobra a instância enquanto ela está de pé: use junto com `min_instances` só perto do evento.
 
+## Alternativa: deploy sem contas de serviço próprias
+
+Quando a conta não pode criar contas de serviço, roles, secrets nem o pool do WIF (caso do `sauter-poc-genai` em 28/11/2026), use `scripts/deploy-sem-sa.sh`. Ele precisa só de `run.admin`, `cloudbuild.builds.editor`, `artifactregistry.admin`, `storage.admin` e `iam.serviceAccountUser`.
+
+- Os dois serviços rodam com a conta padrão do Compute (`<número>-compute@…`).
+- As imagens saem do Cloud Build (`infra/cloudbuild.yaml`), com a tag do commit.
+- O MCP assina e serve os próprios links de arquivo (`URL_SIGNING=self`, `GET /files/<chave>?exp&sig`), porque a conta padrão não assina URLs do GCS.
+- O segredo do conector (e a chave da API, com `CLAUDE=on`) vão como **variáveis de ambiente**: quem tem leitura no projeto consegue ver. Troque os dois depois do evento. Redeploys reaproveitam o segredo do conector.
+- O bucket `<projeto>-mosaico-fing`, o Artifact Registry `mosaico` e o bucket de state continuam no Terraform (apply parcial).
+- `/healthz` responde 404 de fora: o Cloud Run reserva caminhos terminados em "z". O probe interno funciona.
+
+```bash
+scripts/deploy-sem-sa.sh                         # build + deploy
+MIN_INSTANCES=1 scripts/deploy-sem-sa.sh         # dia do evento
+ANTHROPIC_API_KEY=… CLAUDE=on scripts/deploy-sem-sa.sh   # liga ilustração e cena
+```
+
 ## 3. Variáveis do GitHub
 
 O `deploy.yml` lê quatro variáveis do repositório. Ele não usa secrets, porque a autenticação vem do OIDC do próprio GitHub.
