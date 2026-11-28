@@ -1,0 +1,14 @@
+# O que NÃO sobe para o Cloud Build (scripts/deploy-sem-sa.sh). Espelha o .dockerignore,
+# mas mantém infra/cloudbuild.yaml, que o build usa.
+.gcloudignore
+.git
+.github
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.data
+docs
+coverage
+test-results
+playwright-report
+infra/terraform

@@ -1,0 +1,16 @@
+# Build das duas imagens no Cloud Build (usado por scripts/deploy-sem-sa.sh).
+# Contexto = raiz do repositório, como no deploy.yml.
+steps:
+  - id: draw
+    name: gcr.io/cloud-builders/docker
+    args: ['build', '-f', 'apps/draw/Dockerfile', '-t', '${_REPO}/draw:${_TAG}', '.']
+  - id: mcp
+    name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
+    args: ['build', '-f', 'apps/mcp/Dockerfile', '-t', '${_REPO}/mcp:${_TAG}', '.']
+images:
+  - '${_REPO}/draw:${_TAG}'
+  - '${_REPO}/mcp:${_TAG}'
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s
