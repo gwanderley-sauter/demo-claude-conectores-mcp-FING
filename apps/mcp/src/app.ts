@@ -2,6 +2,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import express, { type RequestHandler } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { log } from '@mosaico/shared';
+import { DrawingEnhancer } from './enhance.js';
 import { buildMcpServer, type McpDeps } from './tools.js';
 
 export interface McpAppOptions extends McpDeps {
@@ -14,7 +15,9 @@ export interface McpAppOptions extends McpDeps {
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
 export function createMcpApp(options: McpAppOptions) {
-  const { secret, devFilesDir, ...deps } = options;
+  const { secret, devFilesDir, ...rest } = options;
+  // Um enhancer por processo: o cache sobrevive entre as requisições stateless.
+  const deps: McpDeps = { ...rest, enhancer: rest.enhancer ?? new DrawingEnhancer(rest.store) };
   const expected = digest(secret);
 
   const app = express();

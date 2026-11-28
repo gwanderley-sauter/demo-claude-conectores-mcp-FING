@@ -1,18 +1,37 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import sharp from 'sharp';
 import * as z from 'zod';
 import {
   ANONYMOUS_HANDLE,
   composeGrid,
+  compositionKey,
   drawingKey,
+  LAYOUT_SHAPES,
   isDrawingId,
   latestPerAuthor,
   log,
   mosaicKey,
   renderPng,
+  illustrationKey,
+  readIllustrationIndex,
+  sceneKey,
+  type BoldLevel,
+  type IllustrationInfo,
   type DrawingRecord,
   type DrawingStore,
 } from '@mosaico/shared';
+import {
+  ComposeError,
+  composeMosaic,
+  defaultArea,
+  DRAWINGS_GROUP_ID,
+  layoutFor,
+  MAX_ART_SVG_CHARS,
+  renderLayoutPreview,
+} from './compose.js';
+import { DrawingEnhancer } from './enhance.js';
+import { MAX_SCENE_ELEMENTS, SceneError, type SceneDirector } from './scene.js';
 import { compactForClaude } from './image.js';
 
 export interface McpDeps {
@@ -25,18 +44,51 @@ export interface McpDeps {
   contactSheetCell?: number;
   mosaicMaxWidth?: number;
   mosaicPreviewWidth?: number;
+  /** Compartilhado entre requisições (o servidor é stateless) para o cache valer no palco. */
+  enhancer?: DrawingEnhancer;
+  /** Cena única desenhada pelo Claude; ausente sem chave da API. */
+  scene?: SceneDirector;
 }
 
 const INSTRUCTIONS = `Desenhos feitos pela plateia do FING (Garanhuns) no celular, para montar um mosaico ao vivo no telão.
 
+Assim que cada desenho chega, o Claude (via API) o redesenha como ilustração vetorial no estilo do evento, isolada e sem fundo. O status aparece em list_drawings e get_contact_sheet: pronta, pendente, falhou ou sinalizada (o ilustrador achou o desenho impróprio).
+
+Fluxo recomendado para o mosaico final: uma ÚNICA ilustração em que os desenhos interagem (create_scene). compose_mosaic e render_mosaic são reservas.
+
 Fluxo recomendado:
 1. list_drawings: quantos desenhos chegaram e de quem (@).
-2. get_contact_sheet: modere visualmente em lote, página a página. Cada miniatura tem um número; o texto da resposta mapeia número → drawing_id.
+2. get_contact_sheet: modere visualmente em lote, página a página. Cada célula mostra a ilustração e, no canto, o rabisco original: julgue os dois. Desenhos "sinalizados" merecem atenção redobrada. O texto da resposta mapeia número → drawing_id.
 3. exclude_drawing: tire do mosaico tudo que for impróprio para um telão de evento (nudez, violência, símbolos de ódio, ofensas, dados pessoais) e também @ ofensivos. Na dúvida, exclua e diga o motivo.
-4. render_mosaic: gera o PNG final do mosaico (grade + @ de cada pessoa) e devolve uma URL temporária. No Canva, use upload_asset_from_url com essa URL e crie o design a partir dela.
-   Alternativa: list_drawings com with_urls=true devolve a URL do PNG de cada desenho, para montar a grade dentro do próprio Canva.
+4. create_scene: o Claude (via API, no servidor) redesenha os desenhos escolhidos juntos numa só ilustração, com os elementos interagindo (o boneco segura a flor, o gato dorme no telhado…). Escolha até ${MAX_SCENE_ELEMENTS} desenhos com ilustração pronta, variados entre si; sem escolha, o servidor pega uma amostra. Passe um tema se o apresentador sugerir. Leva alguns minutos: chame get_scene em seguida e repita enquanto o status for "running" (cada chamada espera até ~25 s). Quando ficar pronta, conte a história da cena para a plateia (story e interactions) e leve a scene_url ao Canva.
+   Reserva: compose_mosaic, abaixo.
+5. compose_mosaic: você cria a arte do mosaico como SVG (fundo, título, molduras, decoração) e o servidor encaixa os desenhos.
+   - Passe layout (grid, circle ou word, por exemplo os desenhos formando "FING") e deixe um <g id="desenhos"/> vazio onde os desenhos devem entrar; o que vier depois dele no SVG fica por cima.
+   - Por padrão entram as ilustrações (isoladas, sem fundo): crie um fundo bonito e deixe as ilustrações respirarem. Quem ainda não tem ilustração entra com o rabisco melhorado (recortado, centralizado e com traço mais grosso: bold 0 a 3) num cartão branco; a resposta diz quantos entraram como ilustração.
+   - Antes, preview_layout mostra onde as células caem, sem custo, para você planejar título e arte em volta.
+   - Fonte disponível: só "DM Sans" (400 e 700). Sem <style>, sem imagens externas; gradientes e filtros (sombra) são permitidos.
+   - Confira a prévia devolvida e ajuste uma vez se precisar; não gaste mais de 2 ou 3 tentativas no palco.
+6. No Canva, use upload_asset_from_url com a scene_url (ou a mosaic_url) (um único upload) e crie o design a partir dela. Não monte a grade dentro do Canva desenho por desenho.
+Plano de reserva: se compose_mosaic falhar ou o tempo apertar, render_mosaic gera na hora uma grade simples com título.
 
 Cada pessoa aparece uma vez: se reenviou, vale o último desenho. Desenhos sem @ aparecem como anônimos.`;
+
+/** Embrulha um PNG num SVG para reaproveitar renderPng (redimensiona com a fonte certa). */
+async function previewSvg(png: Buffer) {
+  const { width = 1920, height = 1080 } = await sharp(png).metadata();
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><image width="${width}" height="${height}" href="data:image/png;base64,${png.toString('base64')}"/></svg>`;
+}
+
+/** Campos de ilustração para as respostas em JSON. */
+function illustrationFields(info: IllustrationInfo | undefined) {
+  if (!info) return { illustration: 'pendente' };
+  const status = { done: 'pronta', flagged: 'sinalizada', failed: 'falhou' }[info.status];
+  return {
+    illustration: status,
+    ...(info.subject ? { subject: info.subject } : {}),
+    ...(info.status !== 'done' && info.reason ? { illustration_note: info.reason } : {}),
+  };
+}
 
 const ttlText = (deps: McpDeps) => `${Math.round(deps.signedUrlTtlSeconds / 60)} min`;
 
@@ -55,6 +107,33 @@ const image = async (png: Buffer): Promise<CallToolResult['content'][number]> =>
 });
 
 const fail = (message: string): CallToolResult => ({ isError: true, content: [text(message)] });
+
+const areaSchema = z
+  .object({
+    x: z.number(),
+    y: z.number(),
+    width: z.number().positive(),
+    height: z.number().positive(),
+  })
+  .describe(
+    'Região do canvas (nas coordenadas do viewBox) onde os desenhos entram. Padrão: o canvas com 5% de margem.',
+  );
+
+const layoutFields = {
+  shape: z
+    .enum(LAYOUT_SHAPES)
+    .describe(
+      'grid (grade), circle (anéis a partir do centro) ou word (os desenhos formam um texto).',
+    ),
+  area: areaSchema.optional(),
+  word: z
+    .string()
+    .max(12)
+    .optional()
+    .describe(
+      'Texto formado pelos desenhos quando shape = "word" (ex.: "FING"). Fica melhor com 30+ desenhos.',
+    ),
+};
 
 /** Desenhos que entram no mosaico: último envio de cada pessoa, sem os excluídos. */
 async function approvedDrawings(store: DrawingStore) {
@@ -86,6 +165,7 @@ export function buildMcpServer(deps: McpDeps): McpServer {
     mosaicMaxWidth = 4000,
     mosaicPreviewWidth = 800,
   } = deps;
+  const enhancer = deps.enhancer ?? new DrawingEnhancer(store);
   const expiresAt = () => new Date(now().getTime() + signedUrlTtlSeconds * 1000).toISOString();
 
   const server = new McpServer(
@@ -129,6 +209,7 @@ export function buildMcpServer(deps: McpDeps): McpServer {
       const excludedCount = drawings.filter((r) => r.excluded).length;
       if (!include_excluded) drawings = drawings.filter((r) => !r.excluded);
       drawings.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const illustrations = await readIllustrationIndex(store);
 
       const items = await Promise.all(
         drawings.map(async (r) => ({
@@ -136,6 +217,7 @@ export function buildMcpServer(deps: McpDeps): McpServer {
           handle: displayHandle(r),
           created_at: r.createdAt,
           ...(r.excluded ? { excluded: true, excluded_reason: r.excludedReason } : {}),
+          ...illustrationFields(illustrations.get(r.id)),
           ...(with_urls
             ? { png_url: await store.signedUrl(drawingKey(r.id, 'png'), signedUrlTtlSeconds) }
             : {}),
@@ -249,13 +331,29 @@ export function buildMcpServer(deps: McpDeps): McpServer {
 
       const offset = (page - 1) * contactSheetPageSize;
       const slice = drawings.slice(offset, offset + contactSheetPageSize);
-      const pngs = await Promise.all(slice.map((r) => store.readPng(r.id)));
+      const illustrations = await readIllustrationIndex(store);
+      const [pngs, arts] = await Promise.all([
+        Promise.all(slice.map((r) => store.readPng(r.id))),
+        Promise.all(
+          slice.map((r) =>
+            illustrations.get(r.id)?.status === 'done'
+              ? store.readFile(illustrationKey(r.id, 'png'))
+              : null,
+          ),
+        ),
+      ]);
       const grid = composeGrid(
-        slice.map((r, i) => ({
-          png: pngs[i]!,
-          badge: String(offset + i + 1),
-          label: `${displayHandle(r)}${r.excluded ? ' (excl.)' : ''}`,
-        })),
+        slice.map((r, i) => {
+          const flag = illustrations.get(r.id)?.status === 'flagged' ? ' (sinalizado)' : '';
+          return {
+            // Com ilustração, a célula mostra a ilustração e o rabisco original no canto:
+            // a moderação precisa ver o que a pessoa realmente desenhou.
+            png: arts[i] ?? pngs[i]!,
+            inset: arts[i] ? pngs[i]! : undefined,
+            badge: String(offset + i + 1),
+            label: `${displayHandle(r)}${r.excluded ? ' (excl.)' : flag}`,
+          };
+        }),
         { columns: 5, cellSize: contactSheetCell, background: '#f1eef8' },
       );
       return {
@@ -270,6 +368,7 @@ export function buildMcpServer(deps: McpDeps): McpServer {
               drawing_id: r.id,
               handle: displayHandle(r),
               ...(r.excluded ? { excluded: true } : {}),
+              ...illustrationFields(illustrations.get(r.id)),
             })),
           }),
         ],
@@ -349,6 +448,303 @@ export function buildMcpServer(deps: McpDeps): McpServer {
         ],
       };
     }),
+  );
+
+  server.registerTool(
+    'create_scene',
+    {
+      title: 'Criar cena única',
+      description: `Dispara a cena final: o Claude redesenha até ${MAX_SCENE_ELEMENTS} desenhos (com ilustração pronta e aprovados) juntos numa única ilustração em que eles interagem entre si. Roda em segundo plano por alguns minutos: devolve um scene_id para acompanhar com get_scene.`,
+      inputSchema: {
+        drawing_ids: z
+          .array(z.string())
+          .max(MAX_SCENE_ELEMENTS)
+          .optional()
+          .describe(
+            `Desenhos da cena (até ${MAX_SCENE_ELEMENTS}, com ilustração "pronta"). Padrão: amostra variada dos aprovados.`,
+          ),
+        theme: z
+          .string()
+          .max(200)
+          .optional()
+          .describe('Tema ou cenário sugerido, ex.: "um dia de festa em Garanhuns".'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    guarded('create_scene', async ({ drawing_ids, theme }) => {
+      if (!deps.scene) {
+        return fail(
+          'A cena precisa da chave da API do Claude no servidor MCP (ANTHROPIC_API_KEY).',
+        );
+      }
+      try {
+        const { status } = await deps.scene.start(
+          await approvedDrawings(store),
+          drawing_ids,
+          theme,
+        );
+        return {
+          content: [
+            text({
+              scene_id: status.scene_id,
+              status: status.status,
+              drawings: status.drawings.length,
+              elements: status.drawings.map((d) => d.subject),
+              next: 'Chame get_scene com este scene_id até o status mudar (leva alguns minutos).',
+            }),
+          ],
+        };
+      } catch (err) {
+        if (err instanceof SceneError) return fail(err.message);
+        throw err;
+      }
+    }),
+  );
+
+  server.registerTool(
+    'get_scene',
+    {
+      title: 'Ver cena',
+      description: `Status da cena criada por create_scene. Enquanto "running", espera até ~25 s por novidade antes de responder. Quando "done", mostra a prévia e devolve a scene_url (temporária, ${ttlText(deps)}) para o upload_asset_from_url do Canva, além da história da cena.`,
+      inputSchema: {
+        scene_id: z.string(),
+        wait_seconds: z
+          .number()
+          .int()
+          .min(0)
+          .max(25)
+          .optional()
+          .describe('Quanto esperar por novidade se ainda estiver em andamento (padrão: 20).'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    guarded('get_scene', async ({ scene_id, wait_seconds = 20 }) => {
+      if (!deps.scene) return fail('Cena indisponível: falta a chave da API no servidor MCP.');
+      const status = await deps.scene.status(scene_id, wait_seconds * 1000);
+      if (!status) return fail(`Cena não encontrada: ${scene_id}`);
+      if (status.status === 'running') {
+        const elapsed = Math.round((now().getTime() - Date.parse(status.started_at)) / 1000);
+        return {
+          content: [
+            text({
+              scene_id,
+              status: 'running',
+              elapsed_seconds: elapsed,
+              next: 'Ainda desenhando. Chame get_scene de novo.',
+            }),
+          ],
+        };
+      }
+      if (status.status === 'failed') {
+        return {
+          isError: true,
+          content: [
+            text({
+              scene_id,
+              status: 'failed',
+              error: status.error,
+              next: 'Tente create_scene de novo (talvez com menos desenhos) ou use compose_mosaic.',
+            }),
+          ],
+        };
+      }
+      const png = await store.readFile(sceneKey(scene_id, 'png'));
+      if (!png) return fail('A cena terminou, mas o PNG não foi encontrado.');
+      const url = await store.signedUrl(sceneKey(scene_id, 'png'), signedUrlTtlSeconds);
+      return {
+        content: [
+          await image(renderPng(await previewSvg(png), 900)),
+          text({
+            scene_id,
+            status: 'done',
+            scene_url: url,
+            urls_expire_at: expiresAt(),
+            title: status.title,
+            story: status.story,
+            interactions: status.interactions,
+            drawings: status.drawings.map((d) => `${d.subject} (@${d.handle})`),
+          }),
+        ],
+      };
+    }),
+  );
+
+  server.registerTool(
+    'preview_layout',
+    {
+      title: 'Prévia do layout',
+      description:
+        'Mostra onde as células dos desenhos cairiam no canvas (caixas cinza, sem os desenhos) e devolve a caixa ocupada. Rápido; use para planejar a arte do compose_mosaic.',
+      inputSchema: {
+        canvas_width: z
+          .number()
+          .positive()
+          .optional()
+          .describe('Largura do viewBox (padrão: 1920).'),
+        canvas_height: z
+          .number()
+          .positive()
+          .optional()
+          .describe('Altura do viewBox (padrão: 1080).'),
+        ...layoutFields,
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(2000)
+          .optional()
+          .describe('Quantos desenhos (padrão: os aprovados agora).'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    guarded(
+      'preview_layout',
+      async ({ canvas_width = 1920, canvas_height = 1080, shape, area, word, count }) => {
+        const n = count ?? (await approvedDrawings(store)).length;
+        if (n === 0) return fail('Nenhum desenho aprovado ainda; passe count para simular.');
+        const canvas = { minX: 0, minY: 0, width: canvas_width, height: canvas_height };
+        try {
+          const region = area ?? defaultArea(canvas);
+          const layout = layoutFor({ shape, area: region, word }, canvas, n);
+          return {
+            content: [
+              await image(renderLayoutPreview(canvas, region, layout.slots)),
+              text({ count: n, shape, cell: layout.cell, cells_bbox: layout.bbox, area: region }),
+            ],
+          };
+        } catch (err) {
+          if (err instanceof ComposeError) return fail(err.message);
+          throw err;
+        }
+      },
+    ),
+  );
+
+  server.registerTool(
+    'compose_mosaic',
+    {
+      title: 'Compor mosaico com arte',
+      description: `Gera o mosaico final a partir de uma arte SVG escrita por você. O servidor sanitiza o SVG, melhora cada desenho (recorte/centralização e traço mais grosso) e o encaixa: pelo layout, dentro de <g id="${DRAWINGS_GROUP_ID}"/>, e/ou em tags <image href="drawing:<drawing_id>" x y width height/> que você mesmo escrever (para destacar alguns). Só entram desenhos aprovados. Devolve uma prévia e uma URL temporária (${ttlText(deps)}) do PNG para o upload_asset_from_url do Canva.`,
+      inputSchema: {
+        svg: z
+          .string()
+          .max(MAX_ART_SVG_CHARS)
+          .describe(
+            'Arte completa: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 W H">…</svg>. Fonte: font-family="DM Sans" (400/700).',
+          ),
+        layout: z
+          .object({
+            ...layoutFields,
+            labels: z.boolean().optional().describe('@ sob cada desenho (padrão: true).'),
+            label_color: z
+              .string()
+              .optional()
+              .describe('Cor do @, ex.: "#ffffff" (padrão: "#1e1b2e").'),
+            tile_radius: z
+              .number()
+              .min(0)
+              .max(0.5)
+              .optional()
+              .describe(
+                'Canto arredondado da célula, em fração do lado (padrão: 0.06; 0.5 = círculo).',
+              ),
+          })
+          .optional()
+          .describe(
+            'Como o servidor posiciona os desenhos. Sem layout, só entram os <image href="drawing:…"> explícitos.',
+          ),
+        drawing_ids: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'Desenhos do layout, nesta ordem (padrão: todos os aprovados que não foram usados explicitamente).',
+          ),
+        source: z
+          .enum(['illustration', 'drawing'])
+          .optional()
+          .describe(
+            'illustration (padrão): usa a ilustração que o Claude fez de cada desenho, isolada e sem fundo; quem ainda não tem ilustração entra com o rabisco em cartão branco. drawing: sempre o rabisco.',
+          ),
+        trim: z
+          .boolean()
+          .optional()
+          .describe('Recorta o branco e centraliza cada desenho (padrão: true).'),
+        bold: z
+          .number()
+          .int()
+          .min(0)
+          .max(3)
+          .optional()
+          .describe('Traço mais grosso: 0 original, 1 leve (padrão), 2 médio, 3 forte.'),
+        output_width: z
+          .number()
+          .int()
+          .min(600)
+          .max(5000)
+          .optional()
+          .describe('Largura do PNG final em px (padrão: a do viewBox, entre 1600 e 4000).'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    guarded(
+      'compose_mosaic',
+      async ({ svg, layout, drawing_ids, source, trim = true, bold = 1, output_width }) => {
+        try {
+          const result = await composeMosaic(
+            {
+              svg,
+              layout: layout && {
+                shape: layout.shape,
+                area: layout.area,
+                word: layout.word,
+                labels: layout.labels,
+                labelColor: layout.label_color,
+                tileRadius: layout.tile_radius,
+              },
+              drawingIds: drawing_ids,
+              source,
+              trim,
+              bold: bold as BoldLevel,
+              outputWidth: output_width,
+            },
+            await approvedDrawings(store),
+            enhancer,
+          );
+          if (result.placed === 0) {
+            return fail(
+              'Nenhum desenho na arte: passe layout ou use <image href="drawing:<drawing_id>">.',
+            );
+          }
+          const at = now();
+          const key = await store.saveFile(compositionKey(at, 'png'), result.png, 'image/png');
+          await store.saveFile(
+            compositionKey(at, 'svg'),
+            Buffer.from(result.sourceSvg),
+            'image/svg+xml',
+          );
+          const url = await store.signedUrl(key, signedUrlTtlSeconds);
+          return {
+            content: [
+              await image(result.preview),
+              text({
+                mosaic_url: url,
+                urls_expire_at: expiresAt(),
+                object: key,
+                drawings: result.placed,
+                illustrated: result.illustrated,
+                width: result.width,
+                height: result.height,
+                bytes: result.png.length,
+                ...(result.layout ? { layout: result.layout } : {}),
+              }),
+            ],
+          };
+        } catch (err) {
+          if (err instanceof ComposeError) return fail(err.message);
+          throw err;
+        }
+      },
+    ),
   );
 
   return server;
